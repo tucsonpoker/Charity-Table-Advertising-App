@@ -14,7 +14,7 @@ async function login(p, email, pw) { await p.goto(B + '/login'); await p.fill('i
   const b = await chromium.launch();
   const c = await b.newContext({ viewport: { width: 390, height: 844 } }); const p = await c.newPage();
   await login(p, 'lead@demo.cactuspoker.app', creds['lead@demo.cactuspoker.app']);
-  ok((await p.content()).includes('Net so far'), 'lead sees money card');
+  ok((await p.content()).includes('Money by table'), 'lead sees money card');
   const css = await p.$eval('link[rel=stylesheet]', (l) => l.getAttribute('href'));
   ok(/\?v=[0-9a-f]{10}$/.test(css), 'stylesheet has content fingerprint');
   const before = Number(sql("select count(*) from tables t join events e on e.id=t.event_id join charities c on c.id=e.charity_id where c.slug='demo'"));
@@ -33,10 +33,11 @@ async function login(p, email, pw) { await p.goto(B + '/login'); await p.fill('i
   await p.fill('input[name=piece_price]', '750');
   await Promise.all([p.waitForNavigation(), p.click('form[action="/tables/new"] button')]);
   ok(sql("select string_agg(distinct asking_cents::text, ',') from positions where code like 'CENTER-%' and table_id=(select id from tables order by created_at desc limit 1)") === '75000', 'split center uses the price entered');
-  // still available = sum of asking for available spaces
+  // still to raise = asking prices of every space not yet sold (one figure, shown once)
   await p.goto(B + '/');
-  const avail = Number(sql("select coalesce(sum(asking_cents),0) from positions p join tables t on t.id=p.table_id join events e on e.id=t.event_id join charities c on c.id=e.charity_id where c.slug='demo' and e.name='Poker Night' and p.status='available'")) / 100;
-  ok((await p.content()).includes('$' + avail.toLocaleString('en-US') + ' still available'), 'still available matches unsold asking prices');
+  const avail = Number(sql("select coalesce(sum(asking_cents),0) from positions p join tables t on t.id=p.table_id join events e on e.id=t.event_id join charities c on c.id=e.charity_id where c.slug='demo' and e.name='Poker Night' and p.status<>'sold'")) / 100;
+  const home = await p.content();
+  ok(home.includes('$' + avail.toLocaleString('en-US') + ' still to raise') && !home.includes('still available'), 'one still-to-raise figure for leads');
   // renamed text file refused
   const pid = sql("select p.id from positions p join tables t on t.id=p.table_id where t.label='Table 15' and p.code='P1'");
   const sold = sql("select p.id from positions p join tables t on t.id=p.table_id join events e on e.id=t.event_id join charities c on c.id=e.charity_id where c.slug='demo' and p.status='sold' and t.stage='open' limit 1");
@@ -52,7 +53,7 @@ async function login(p, email, pw) { await p.goto(B + '/login'); await p.fill('i
   const c3 = await b.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '203.0.113.9' } }); const r = await c3.newPage();
   await login(r, 'priya@demo.cactuspoker.app', creds['priya@demo.cactuspoker.app']);
   ok(r.url() === B + '/', 'real owner on another device can still sign in');
-  ok(!(await r.content()).includes('Net so far'), 'volunteer does not see money card');
+  ok(!(await r.content()).includes('Money by table'), 'volunteer does not see money card');
   await b.close();
   console.log('FAILS', fails); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('CRASH', e.message); process.exit(1); });

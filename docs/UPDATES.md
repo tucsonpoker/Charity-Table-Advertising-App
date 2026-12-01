@@ -12,6 +12,14 @@ Template:
 - Not tested: <what was not checked>
 - Next suggested: <one or two items>
 
+### 2026-12-01, America/Phoenix, Perplexity Computer (Claude Opus 5.5), quick visual fixes from UI rating
+- In plain words: Home money figures now agree (one "still to raise" number, no repeated big total), the background is calmer (diamond pattern removed, softer color glow), and the "Add table" button is solid like "Add" on Sponsors.
+- Changed: `lib/routes-main.js` (Home caption shows spaces only for leads; Money card renamed "Money by table" without a second big total; solid Add table button), `lib/ui.js` (polish layer: diamond lattice removed, glow softened), `test/e2e-audit.js` (checks updated for the new Money card).
+- Findings touched: UI rating items 1-4 fixed. The $2,592 vs $2,597 seen earlier was the count-up animation caught mid-way, not a data error.
+- Checked how: `npm test` 7/7; browser walkthrough passed; audit checks passed; volunteer-limit checks passed; phone screenshots of Home, Tables and Sponsors reviewed.
+- Not tested: real phones.
+- Next suggested: none.
+
 ### 2026-11-21, America/Phoenix, Perplexity Computer (Claude Opus 5.5), volunteer limit set to 12
 - In plain words: Each charity can now have up to 12 active volunteers (the lead isn't counted); the Team page shows how many spots are used, and leads can cancel an invitation to free a spot.
 - Changed: `lib/db.js` (VOLUNTEER_LIMIT, volunteerCount), `lib/routes-admin.js` (limit on invite and reactivate, spots-used line, Cancel invitation), `lib/routes-public.js` (limit checked again when someone joins), `public/app.css` (invitation row layout), new `test/e2e-volunteers.js`, `AGENTS.md`, requirements doc.
