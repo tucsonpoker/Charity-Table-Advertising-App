@@ -12,6 +12,14 @@ Template:
 - Not tested: <what was not checked>
 - Next suggested: <one or two items>
 
+### 2026-12-01, America/Phoenix, Perplexity Computer (Claude Opus 5.5), diamond background restored
+- In plain words: The diamond background pattern is back because the owner prefers it; the other quick visual fixes stay.
+- Changed: `lib/ui.js` (diamond lattice layer restored in the polish layer).
+- Findings touched: UI rating item 2 reverted at owner request.
+- Checked how: `npm test` 7/7; Tables screenshot reviewed.
+- Not tested: real phones.
+- Next suggested: none.
+
 ### 2026-12-01, America/Phoenix, Perplexity Computer (Claude Opus 5.5), quick visual fixes from UI rating
 - In plain words: Home money figures now agree (one "still to raise" number, no repeated big total), the background is calmer (diamond pattern removed, softer color glow), and the "Add table" button is solid like "Add" on Sponsors.
 - Changed: `lib/routes-main.js` (Home caption shows spaces only for leads; Money card renamed "Money by table" without a second big total; solid Add table button), `lib/ui.js` (polish layer: diamond lattice removed, glow softened), `test/e2e-audit.js` (checks updated for the new Money card).
