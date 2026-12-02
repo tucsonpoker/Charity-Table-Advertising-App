@@ -10,12 +10,13 @@ const CH = "(select id from charities where slug='demo')";
 const vols = () => Number(sql(`select count(*) from users where charity_id=${CH} and role='sales' and active`));
 async function invite(p, email) { await p.goto(B + '/team'); await p.fill('form[action="/team/invite"] input[name=email]', email); await Promise.all([p.waitForNavigation(), p.click('form[action="/team/invite"] button')]); return p.content(); }
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await p.goto(B + '/login'); await p.fill('input[name=email]', 'lead@demo.cactuspoker.app'); await p.fill('input[name=password]', creds['lead@demo.cactuspoker.app']);
   await Promise.all([p.waitForNavigation(), p.click('button[type=submit]')]);
   await p.goto(B + '/team');
   ok((await p.content()).includes(`of 12 volunteer spots used`), 'team page shows spots used');
+  p.on('dialog', d => d.accept());
   const start = vols();
   let links = [];
   for (let i = start; i < 12; i++) { const h = await invite(p, `v${i}@test.local`); links.push(h.match(/\/join\?token=([\w-]+)/)[1]); }
