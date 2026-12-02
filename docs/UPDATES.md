@@ -12,6 +12,14 @@ Template:
 - Not tested: <what was not checked>
 - Next suggested: <one or two items>
 
+### 2026-12-02, America/Phoenix, ChatGPT (GPT-6.2), novice usability pass (development branch)
+- In plain words: Put sales actions first, filter the quick-sale table list to available spaces, guide new event managers, and clarify sponsor form instructions.
+- Changed: `lib/routes-main.js`, `lib/routes-sales.js`; commits `477b066`, `fb6fa10`, `43d6a07`.
+- Findings touched: novice navigation and sale guidance; existing double-submit and row-lock protections retained.
+- Checked how: source anchors checked before edits; GitHub accepted commits. Automated tests not yet run.
+- Not tested: browser flows, real phones, production deployment. Duplicate sponsor detection and connection recovery remain open.
+- Next suggested: run syntax, unit and browser checks before merging to main.
+
 ### 2026-12-01, America/Phoenix, Perplexity Computer (Claude Opus 5.5), diamond background restored
 - In plain words: The diamond background pattern is back because the owner prefers it; the other quick visual fixes stay.
 - Changed: `lib/ui.js` (diamond lattice layer restored in the polish layer).
