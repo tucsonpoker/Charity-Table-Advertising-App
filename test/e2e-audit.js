@@ -11,7 +11,7 @@ const raw = (cookie) => new Promise((r) => { const u = new URL(B); http.get({ ho
 async function login(p, email, pw) { await p.goto(B + '/login'); await p.fill('input[name=email]', email); await p.fill('input[name=password]', pw); await Promise.all([p.waitForNavigation(), p.click('button[type=submit]')]); }
 (async () => {
   ok((await raw('sid=%')) === 200 && (await raw('sid=%')) === 200 && (await raw('x=%E0%A4%A')) === 200, 'broken cookie does not crash server');
-  const b = await chromium.launch();
+  const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const c = await b.newContext({ viewport: { width: 390, height: 844 } }); const p = await c.newPage();
   await login(p, 'lead@demo.cactuspoker.app', creds['lead@demo.cactuspoker.app']);
   ok((await p.content()).includes('Money by table'), 'lead sees money card');
@@ -48,10 +48,10 @@ async function login(p, email, pw) { await p.goto(B + '/login'); await p.fill('i
   else ok(false, 'artwork upload form found');
   // lockout: wrong password from another device does not lock the real owner
   const c2 = await b.newContext(); const q = await c2.newPage();
-  for (let i = 0; i < 9; i++) { await q.goto(B + '/login'); await q.fill('input[name=email]', 'priya@demo.cactuspoker.app'); await q.fill('input[name=password]', 'wrong-password'); await Promise.all([q.waitForNavigation(), q.click('button[type=submit]')]); }
+  for (let i = 0; i < 9; i++) { await q.goto(B + '/login'); await q.fill('input[name=email]', 'marcus@demo.cactuspoker.app'); await q.fill('input[name=password]', 'wrong-password'); await Promise.all([q.waitForNavigation(), q.click('button[type=submit]')]); }
   ok((await q.content()).includes('Too many attempts'), 'guessing device gets locked');
   const c3 = await b.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '203.0.113.9' } }); const r = await c3.newPage();
-  await login(r, 'priya@demo.cactuspoker.app', creds['priya@demo.cactuspoker.app']);
+  await login(r, 'marcus@demo.cactuspoker.app', creds['marcus@demo.cactuspoker.app']);
   ok(r.url() === B + '/', 'real owner on another device can still sign in');
   ok(!(await r.content()).includes('Money by table'), 'volunteer does not see money card');
   await b.close();

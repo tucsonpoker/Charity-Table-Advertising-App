@@ -5,16 +5,50 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Prevent double submits and confirm destructive actions.
+  if (location.hash === '#add-charity') { var addCharity = $('#add-charity'); if (addCharity) addCharity.open = true; }
+
+  // Recoverable forms keep entries only in this page's memory, never in browser storage.
+  function unlock(f) {
+    delete f.dataset.sent;
+    $$('button[type=submit],button:not([type])', f).forEach(function (b) { b.disabled = false; b.removeAttribute('aria-busy'); });
+  }
+  function formError(f, message) {
+    var box = $('[data-form-error]', f);
+    if (!box) { box = document.createElement('p'); box.className = 'alert'; box.dataset.formError = '1'; box.setAttribute('role', 'alert'); box.tabIndex = -1; f.prepend(box); }
+    box.textContent = message; box.focus();
+  }
   document.addEventListener('submit', function (e) {
     var f = e.target;
-    if (f.dataset.confirm && !window.confirm(f.dataset.confirm)) { e.preventDefault(); return; }
     if (f.dataset.sent) { e.preventDefault(); return; }
+    if (f.dataset.confirm && !window.confirm(f.dataset.confirm)) { e.preventDefault(); return; }
+    if (f.matches('[action$="/sell"]')) {
+      var phone = $('[name=phone]', f), email = $('[name=email]', f), existing = $('[name=lead_id]', f);
+      if (!existing.value && !phone.value.trim() && !email.value.trim()) {
+        e.preventDefault(); formError(f, 'Add a phone number or email so your team can reach the sponsor.'); phone.focus(); return;
+      }
+    }
+    var data = new URLSearchParams(new FormData(f));
     f.dataset.sent = '1';
-    $$('button', f).forEach(function (b) { b.setAttribute('aria-busy', 'true'); });
-    setTimeout(function () { delete f.dataset.sent; $$('button', f).forEach(function (b) { b.removeAttribute('aria-busy'); }); }, 8000);
+    $$('button[type=submit],button:not([type])', f).forEach(function (b) { b.disabled = true; b.setAttribute('aria-busy', 'true'); });
+    if (!f.hasAttribute('data-recover') || !window.fetch) { setTimeout(function () { unlock(f); }, 15000); return; }
+    e.preventDefault();
+    var controller = window.AbortController ? new AbortController() : null;
+    var timeout = controller ? setTimeout(function () { controller.abort(); }, 20000) : null;
+    fetch(f.action, { signal: controller ? controller.signal : undefined, method: 'POST', body: data, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
+      .then(function (r) {
+        clearTimeout(timeout);
+        if (r.ok && r.body.redirect) {
+          var to = new URL(r.body.redirect, location.origin);
+          if (to.origin === location.origin) { location.assign(to.href); return; }
+        }
+        formError(f, r.body.error || 'We could not confirm the save. Check your list before trying again. Your entries are still here.'); unlock(f);
+      }).catch(function () {
+        clearTimeout(timeout);
+        formError(f, 'Connection interrupted. Your entries are still here while this page stays open. Reconnect and try again. For a sponsorship, retrying this save safely checks whether it already completed. For notes or leads, check your list first.'); unlock(f);
+      });
   });
-  window.addEventListener('pageshow', function () { $$('form[data-sent]').forEach(function (f) { delete f.dataset.sent; }); $$('[aria-busy]').forEach(function (b) { b.removeAttribute('aria-busy'); }); });
+  window.addEventListener('pageshow', function () { $$('form[data-sent]').forEach(function (f) { delete f.dataset.sent; }); $$('[aria-busy]').forEach(function (b) { b.disabled = false; b.removeAttribute('aria-busy'); }); });
 
   // Show a block only when another field has one of the listed values, e.g. data-show-when="kind=platinum".
   var showBoxes = $$('[data-show-when]');
@@ -35,6 +69,15 @@
     var box = $('[data-new]', s.form);
     var sync = function () { var isNew = !s.value; box.hidden = !isNew; $$('input', box).forEach(function (i) { i.disabled = !isNew; }); var c = $('input[name=company]', box); if (c) c.required = isNew; };
     s.addEventListener('change', sync); sync();
+  });
+
+  $$('[data-sponsor-search]').forEach(function (input) {
+    var select = $('[name=lead_id]', input.form), options = Array.from(select.options).map(function (o) { return { value: o.value, text: o.text }; });
+    input.addEventListener('input', function () {
+      var selected = select.value, q = input.value.trim().toLowerCase();
+      select.replaceChildren();
+      options.filter(function (o) { return !o.value || o.value === selected || o.text.toLowerCase().includes(q); }).forEach(function (o) { select.add(new Option(o.text, o.value, false, o.value === selected)); });
+    });
   });
 
   // Instant search filter.
@@ -64,7 +107,7 @@
   // Smooth count-up for money totals.
   if (!reduce) $$('[data-count]').forEach(function (el) {
     var end = Number(el.dataset.count) / 100; if (!end) return;
-    var fmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+    var fmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: end * 100 % 100 ? 2 : 0 });
     var t0 = null;
     var step = function (t) { t0 = t0 || t; var p = Math.min(1, (t - t0) / 1100), e2 = 1 - Math.pow(1 - p, 3); el.textContent = fmt.format(end * e2); if (p < 1) requestAnimationFrame(step); else el.textContent = fmt.format(end); };
     requestAnimationFrame(step);

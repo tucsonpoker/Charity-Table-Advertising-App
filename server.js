@@ -59,6 +59,7 @@ function send(ctx, status, html, extra = {}) {
 }
 function redirect(ctx, to, flash) {
   if (flash) ctx.setCookies.push('fl=' + encodeURIComponent(JSON.stringify(typeof flash === 'string' ? { text: flash } : flash)) + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=30');
+  if (ctx.req.headers.accept === 'application/json') return send(ctx, 200, JSON.stringify({ redirect: to }), { 'Content-Type': 'application/json; charset=utf-8' });
   ctx.res.writeHead(303, { ...baseHeaders, Location: to, 'Cache-Control': 'no-store', ...(ctx.setCookies.length ? { 'Set-Cookie': ctx.setCookies } : {}) });
   ctx.res.end();
 }
@@ -190,7 +191,8 @@ async function handle(req, res) {
     const status = e instanceof HttpError ? e.status : 500;
     if (status === 500) console.error('Request failed:', req.method, url.pathname, e.code || '', e.message);
     if (res.headersSent) return res.end();
-    const msg = e instanceof HttpError ? e.message : 'Something went wrong on our side. Nothing was lost — please try again.';
+    const msg = e instanceof HttpError ? e.message : req.headers.accept === 'application/json' ? 'We could not confirm the save. Your entries are still on this page. Check the list before retrying if the save may have completed.' : 'We could not confirm the save. Go back and check your list before trying again; the save may have completed.';
+    if (req.method === 'POST' && req.headers.accept === 'application/json') return send(ctx, status, JSON.stringify({ error: msg }), { 'Content-Type': 'application/json; charset=utf-8' });
     // For form posts, go back to the page with a clear message instead of a dead-end screen.
     const back = req.headers.referer && (() => { try { const r = new URL(req.headers.referer); return r.host === req.headers.host ? r.pathname + r.search : ''; } catch { return ''; } })();
     if (req.method === 'POST' && back && status !== 500) return redirect(ctx, back, { kind: 'err', text: msg });

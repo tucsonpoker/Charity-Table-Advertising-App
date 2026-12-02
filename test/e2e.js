@@ -17,7 +17,7 @@ async function login(page, email, pw, slug = '') { await page.goto(B + (slug ? '
 const shot = async (p, n, full = true) => { await p.waitForTimeout(1200); return p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: full }); };
 (async () => {
   execSync(`${PSQL} -q -c "INSERT INTO charities(id,name,slug) VALUES('11111111-1111-1111-1111-111111111111','Other Charity','other') ON CONFLICT DO NOTHING; INSERT INTO events(id,charity_id,name) VALUES('22222222-2222-2222-2222-222222222222','11111111-1111-1111-1111-111111111111','Other Night') ON CONFLICT DO NOTHING; INSERT INTO tables(id,event_id,label,kind) VALUES('33333333-3333-3333-3333-333333333333','22222222-2222-2222-2222-222222222222','Other T','center') ON CONFLICT DO NOTHING; INSERT INTO events(id,charity_id,name) SELECT '55555555-5555-5555-5555-555555555555',id,'Demo Second Event' FROM charities WHERE slug='demo' ON CONFLICT DO NOTHING; INSERT INTO tables(id,event_id,label,kind) VALUES('66666666-6666-6666-6666-666666666666','55555555-5555-5555-5555-555555555555','Second T','center') ON CONFLICT DO NOTHING;"`);
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const errors = [];
   // ---- Volunteer Marcus on phone
   let c = await ctxFor(browser); let p = await c.newPage();
@@ -101,7 +101,7 @@ const shot = async (p, n, full = true) => { await p.waitForTimeout(1200); return
   ok((await p6.content()).includes('Viewing as'), 'view-as banner'); await shot(p6, '21-viewas');
   await p6.goto(B + '/sponsors'); await p6.click('text=Cleveland Family Dental'); await p6.waitForLoadState();
   ok(!(await p6.content()).includes('MARCUS SECRET'), 'view-as hides private notes');
-  await p6.fill('textarea[name=body]', 'should fail'); await Promise.all([p6.waitForNavigation(), p6.click('form[action$="/note"] button')]);
+  await p6.fill('textarea[name=body]', 'should fail'); await p6.click('form[action$="/note"] button'); await p6.waitForSelector('[data-form-error]');
   ok((await p6.content()).includes('read-only'), 'view-as is read-only');
   // recover flow
   const c7 = await ctxFor(browser); const p7 = await c7.newPage(); await p7.goto(B + '/recover'); await p7.fill('input[name=email]', 'priya@demo.cactuspoker.app'); await Promise.all([p7.waitForNavigation(), p7.click('button[type=submit]')]); ok((await p7.content()).includes('Request sent'), 'recovery request');
@@ -109,5 +109,5 @@ const shot = async (p, n, full = true) => { await p.waitForTimeout(1200); return
   await p7.goto(rl.replace(/^https:\/\/[^/]+/, B)); await p7.fill('input[name=password]', 'brand new password 1'); await Promise.all([p7.waitForNavigation(), p7.click('button[type=submit]')]); ok(p7.url() === B + '/', 'password reset signs in');
   await p.goto(B + '/'); await p.waitForTimeout(1300); await shot(p, '22-home-after');
   ok(errors.length === 0, 'no browser JS errors ' + JSON.stringify(errors.slice(0, 3)));
-  console.log('FAILS', fails); await browser.close();
+  console.log('FAILS', fails); await browser.close(); process.exitCode = fails ? 1 : 0;
 })().catch(e => { console.error('CRASH', e); process.exit(1); });
