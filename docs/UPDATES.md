@@ -12,6 +12,15 @@ Template:
 - Not tested: <what was not checked>
 - Next suggested: <one or two items>
 
+### 2026-12-03, America/Phoenix, ChatGPT / Codex, clear manager invitation shortcut
+- In plain words: Every charity card now has an Invite charity manager button that opens an email-only form for that charity.
+- Changed: `lib/routes-main.js`, `lib/routes-admin.js`, new `test/e2e-manager-invite.js`, and these running notes. The owner Admin list and charity edit page also show the shortcut. Creating a charity now leads straight to this manager invitation form. The existing Team role choice is labeled Charity manager for clarity.
+- Behavior (Code, Measured): owner-only GET/POST binds charity ID from the route and validates the optional event against it; the server fixes role to manager. No dropdown or manual event switching is needed. Generates the existing single-use, 14-day account link, manually copied/shared; signup opens the guided welcome. Supports charities with no event yet. Existing accounts are never silently promoted or changed; their current sign-in remains available. Other charities’ pending invitations are not invalidated.
+- Preserved: card/theme styling, existing salesperson invitations, welcome/practice flow, role/event/CSRF checks and read-only View as. No migrations, dependencies, environment variables, production records or credentials manually changed.
+- Checked how (Measured): 29 focused manager-invitation browser checks and 46 welcome regression checks passed on isolated local PostgreSQL and Chromium; 13 unit checks, syntax and whitespace passed. Coverage includes actual manager signup, correct charity after another tab switches events, cross-charity refusal, owner-only access, existing-account safety, no-event charity, and 360/390/768/1360 px layouts. The Admin list button wraps onto its own row to fit narrow screens.
+- Not tested: physical phones/Safari; no production accounts or invitations created during testing. Full unrelated sales suite was not rerun for this focused UI/route change.
+- Release: prepared on `invite-manager-button-2026-12-03`; deployment/health are verified before delivery. Next: owner opens the dashboard and taps Invite charity manager on the intended charity card.
+
 ### 2026-12-03, America/Phoenix, ChatGPT / Codex, team release verified live
 - In plain words: The agreed team goals, recognition, sponsor tools, payment records and reports are running on the live app and ready for a human practice test.
 - Release (Measured): PR #5, implementation `cf46e5a071cc14fded330c61f2dd4455ee6a90f4`, merged as `923067c5e1dcf582a04c204b0a2e9f036dc33a04`. Merged source tree `2bbdf92c17c4a7606357f5def2be8b0e093cff67` exactly matches the tested local tree. Railway production deployment `1e5e2262-243b-4fc4-8b62-651ce1a5db90` reached terminal SUCCESS on 2026-12-03 at 14:59 America/Phoenix.
