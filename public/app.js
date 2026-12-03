@@ -153,4 +153,65 @@
   // Install button (Android/Chrome). iPhone uses Share → Add to Home Screen.
   var deferred; window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; var b = $('[data-install-btn]'); if (b) b.hidden = false; });
   var ib = $('[data-install-btn]'); if (ib) ib.addEventListener('click', function () { if (deferred) { deferred.prompt(); deferred = null; ib.hidden = true; } });
+  // Guided setup saves only event choices, never passwords or account details.
+  var welcome = document.querySelector('form.welcome-form');
+  if (welcome) {
+    var saveStatus = welcome.querySelector('[data-welcome-save]');
+    var saveTimer, savedChoices = '', saveQueue = Promise.resolve();
+    function welcomeChoices() {
+      var values = new URLSearchParams(new FormData(welcome));
+      values.delete('revision'); values.delete('csrf');
+      return values.toString();
+    }
+    savedChoices = welcomeChoices();
+    function saveWelcome() {
+      saveQueue = saveQueue.catch(function () {}).then(async function () {
+        var choices = welcomeChoices();
+        if (choices === savedChoices) return;
+        saveStatus.textContent = 'Saving your progress…';
+        var controller = new AbortController();
+        var timer = setTimeout(function () { controller.abort(); }, 12000);
+        try {
+          var response = await fetch('/welcome/save', { method: 'POST', body: new URLSearchParams(new FormData(welcome)), credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: controller.signal });
+          var result = await response.json();
+          if (!response.ok || !Number.isInteger(result.revision)) throw new Error(result.error || 'Please sign in again to save your progress.');
+          welcome.elements.revision.value = result.revision;
+          savedChoices = choices;
+          saveStatus.textContent = 'Progress saved. You can finish later.';
+        } catch (error) {
+          saveStatus.textContent = error.name === 'AbortError' || error instanceof TypeError ? 'Progress not confirmed. Keep this page open and reconnect, then try Continue. If it still fails, refresh to load your last saved answers.' : error.message;
+          throw error;
+        } finally { clearTimeout(timer); }
+      });
+      return saveQueue;
+    }
+    welcome.addEventListener('input', function () {
+      clearTimeout(saveTimer);
+      saveStatus.textContent = 'Unsaved changes…';
+      saveTimer = setTimeout(function () { saveWelcome().catch(function () {}); }, 400);
+      var calc = welcome.querySelector('[data-welcome-calculation]');
+      var input = welcome.querySelector('[data-welcome-price]');
+      if (calc && input) {
+        var cents = Math.round(Number(input.value) * 100);
+        var fmt = function (v) { return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: v % 100 ? 2 : 0 }).format(v / 100); };
+        calc.querySelector('[data-price-total]').textContent = input.value && input.validity.valid ? fmt(cents * Number(calc.dataset.quantity)) : 'Enter a valid price';
+        var per = calc.querySelector('[data-price-per-table]');
+        var full = calc.querySelector('[data-price-full-table]');
+        if (per) per.textContent = input.value && input.validity.valid ? fmt(cents * 10) : 'Enter a valid price';
+        if (full) full.textContent = input.value && input.validity.valid ? fmt(cents * 10 + Math.round(Number(calc.dataset.center) * 100)) : 'Enter a valid price';
+      }
+    });
+    // Finish any save before changing screens; revision checks protect other tabs.
+    welcome.addEventListener('submit', function (event) {
+      event.preventDefault(); event.stopPropagation(); clearTimeout(saveTimer);
+      var submitButton = welcome.querySelector('button[type=submit],button:not([type])');
+      if (submitButton) submitButton.disabled = true;
+      saveWelcome().then(function () { HTMLFormElement.prototype.submit.call(welcome); }).catch(function () { if (submitButton) submitButton.disabled = false; });
+    }, true);
+    var back = welcome.querySelector('[data-welcome-back]');
+    if (back) back.addEventListener('click', function (event) {
+      event.preventDefault(); clearTimeout(saveTimer);
+      saveWelcome().then(function () { location.assign(back.href); }).catch(function () {});
+    });
+  }
 })();

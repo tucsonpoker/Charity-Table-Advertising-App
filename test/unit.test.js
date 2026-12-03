@@ -48,3 +48,20 @@ test('a malformed cookie does not crash the server', async () => {
   srv.close();
   assert.ok(a > 0 && b > 0, 'server answered both requests');
 });
+
+const welcome = require('../lib/routes-welcome');
+test('welcome revenue counts centers on all advertising tables and seats on premium only', () => {
+  assert.deepEqual(welcome.totals({ sponsored: '4', premium: '4', center_price: '1999', seat_price: '299' }), { centers: 799600, seats: 1196000, perPremium: 498900, gross: 1995600, recommended: 1995600 });
+  assert.equal(welcome.totals({ sponsored: '3', premium: '2', center_price: '1000.25', seat_price: '100.50' }).gross, 501075);
+});
+test('welcome rejects impossible counts and malformed dates/prices', () => {
+  assert.ok(welcome.validate({ total: '4', sponsored: '5' }, 4));
+  assert.ok(welcome.validate({ sponsored: '2', premium: '3' }, 5));
+  assert.ok(welcome.validate({ helpers: '13' }, 8));
+  assert.ok(welcome.validate({ name: 'Night', event_date: '2027-02-30' }, 1));
+  assert.ok(welcome.validate({ sponsored: '1', center_price: '' }, 6));
+  assert.ok(welcome.validate({ sponsored: '1', center_price: '100.001' }, 6));
+  assert.equal(welcome.validate({ name: 'Night', event_date: '', event_time: '' }, 1), '');
+  assert.equal(welcome.validate({ participants: '' }, 2), '');
+  assert.equal(welcome.validate({ helpers: '0' }, 8), '');
+});

@@ -51,3 +51,11 @@ DATABASE_URL, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PASSWORD; optional PORT and
 
 ## Deployment / rollback
 Push to `main` triggers Railway deploy. Check logs for "Cactus Charity Tables v3 listening" and `/health`. Roll back via Railway to the last working deployment only with owner approval; additive tables can stay.
+
+## Guided welcome and practice (2026-12-03)
+- `lib/routes-welcome.js` owns `/welcome`, step saves, and `/practice`. Newly invited accounts get `welcome_drafts`; existing accounts keep their behavior. `/install` is the optional home-screen guide.
+- Manager setup creates tables only at final confirmation in one transaction. Never rebuild existing inventory from onboarding. Gross advertising revenue counts one center per advertising table and 10 seats per premium table; expenses remain separate.
+- `charities.is_practice` and `practice_owner_id` identify separate practice records. Do not mix them into the real portfolio, attention, account lists or owner event switcher. Practice accounts only access their own charity through normal role checks.
+- Practice sessions use `practice_sid` and `practice_ev`; never replace or clear the owner's real `sid`/`ev` while practicing. Practice invitation email aliases must not claim real people's sign-in addresses. Invitation tokens are still single use.
+- Drafts have revision checks to prevent stale tabs overwriting newer answers. Never persist welcome passwords or account details in browser storage.
+- Run `node test/e2e-welcome.js` against a disposable local database with `BASE`, `TEST_DATABASE_URL`, and optionally `CHROMIUM_PATH`. It exercises the real routes and database; never run it against production.
