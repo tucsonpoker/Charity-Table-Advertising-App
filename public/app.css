@@ -271,3 +271,6 @@ body.bare{background:#0f1c16}
 .money-grid div{background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:12px}
 .money-grid dt{font-size:.78rem;color:var(--ink-2);font-weight:600}.money-grid dd{margin:4px 0 0;font-size:1.2rem;font-weight:780;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .money-grid .net{background:rgba(var(--brand-rgb),.08);border-color:rgba(var(--brand-rgb),.25)}.money-grid .net dd{color:var(--brand)}.money-grid .neg dd{color:#a1271b}
+
+/* Printing the manager report does not change on-screen styling. */
+@media print{.print-controls,.skip{display:none!important}body{background:#fff!important}body::before,body::after{display:none!important}.card{box-shadow:none!important;backdrop-filter:none!important;background:#fff!important}.content{padding:0!important}}

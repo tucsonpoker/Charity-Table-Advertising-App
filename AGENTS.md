@@ -59,3 +59,12 @@ Push to `main` triggers Railway deploy. Check logs for "Cactus Charity Tables v3
 - Practice sessions use `practice_sid` and `practice_ev`; never replace or clear the owner's real `sid`/`ev` while practicing. Practice invitation email aliases must not claim real people's sign-in addresses. Invitation tokens are still single use.
 - Drafts have revision checks to prevent stale tabs overwriting newer answers. Never persist welcome passwords or account details in browser storage.
 - Run `node test/e2e-welcome.js` against a disposable local database with `BASE`, `TEST_DATABASE_URL`, and optionally `CHROMIUM_PATH`. It exercises the real routes and database; never run it against production.
+
+## Team fundraising (2026-12-03)
+- `lib/routes-team.js` owns personal targets, optional event rankings/weekly goals, verified receipt records, corrections/cancellations, reassignment, sponsor information sharing and manager event reports. `lib/fundraising.js` centralizes confirmed service rates, amount parsing, CSV escaping and sale revision signatures.
+- Manager/Cactus only: service charges/remainder, receipt certification, correcting/cancelling sales, all targets, event CSV/print reports. Each salesperson may see only their own target. Sponsor public pages never expose team contacts, targets, costs or private notes.
+- A sold sponsorship is a commitment. `paid_cents` is a cumulative verified receipt, initially zero for all legacy sales. Never infer historical payments, add a receipt twice on retry, silently erase paid amounts or conflate commitments with cash.
+- `sponsorship_history` stores prior sale snapshots and reasons. Cancellation archives artwork and expires old upload links; active artwork reads filter `archived`. Moving a sale preserves payment and seller credit and moves active artwork/links only. Private notes/reminders remain author-owned during reassignment.
+- New event-wide POST routes use hidden event IDs and scoped access, not just the event cookie. Default event selection is pinned, and SQL DATE values stay strings independent of host timezone.
+- `sales_goals` records a fixed target snapshot. Repricing does not silently change existing goals. Rankings include confirmed commitments only, exclude pending approvals and cancellations, and respect `show_top_sellers`.
+- `test/e2e-team.js` is local-only. Keep the original browser suites plus welcome/team tests passing. No runtime testing dependencies should be committed. Service-rate changes require the owner’s instruction.

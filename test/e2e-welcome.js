@@ -81,14 +81,14 @@ async function apiPost(p, path, extra) {
   const cross=await p.request.post(B+'/team/invite',{form:{csrf,email:'second@practice.test'},headers:{Origin:'https://other.test',Accept:'application/json'}});
   ok(cross.status()===403,'cross-origin invitation blocked');
   await p.goto(B+'/'); await submit(p,'form[action="/practice/exit"] button');
-  ok(await p.getByText('Raised across charities',{exact:true}).isVisible(),'leaving practice restores owner login');
+  ok(await p.getByText('Sponsorships across charities',{exact:true}).isVisible(),'leaving practice restores owner login');
   ok(!((await p.locator('body').innerText()).includes('Community Fundraiser')),'practice event excluded from real portfolio');
   ok(before===JSON.stringify(await sql("SELECT c.id,(SELECT count(*) FROM tables t JOIN events e ON e.id=t.event_id WHERE e.charity_id=c.id)::int tables FROM charities c WHERE NOT is_practice ORDER BY c.id")),'real charity table counts unchanged');
   await p.goto(B+'/admin'); ok(!((await p.locator('body').innerText()).includes('Practice Manager')),'practice accounts hidden from real account list');
   // Direct salesperson practice invitation uses exactly the same intro.
   await p.goto(B+'/practice'); await submit(p,'form:has([value=sales]) button'); await join(p,'Direct Practice Sales');
   ok((await p.locator('h1').innerText())==='Welcome to your team','owner can preview salesperson invitation and intro');
-  await p.screenshot({path:'/tmp/welcome-shots/sales-welcome.png',fullPage:true});
+  await p.screenshot({path:'/tmp/welcome-shots/sales-welcome.png',fullPage:true});for(let i=0;i<3;i++)await submit(p,'form[action="/welcome/sales"] button');ok((await p.locator('[data-my-goal]').innerText()).includes('$9,978'),'direct salesperson practice includes a sample target');ok(await p.locator('[data-top-sellers] li').count()===3,'direct salesperson practice includes three sample sellers');
   await submit(p,'form[action="/practice/exit"] button');
   // Existing manager invitation must not rebuild an event already containing tables.
   const tk=sec.token(), [demo]=await sql("SELECT e.id,e.charity_id FROM events e JOIN charities c ON c.id=e.charity_id WHERE c.slug='demo' ORDER BY e.created_at LIMIT 1");

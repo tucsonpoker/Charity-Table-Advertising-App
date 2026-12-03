@@ -214,4 +214,43 @@
       saveWelcome().then(function () { location.assign(back.href); }).catch(function () {});
     });
   }
+  // Early duplicate-outreach warning. Contacts travel in protected POST bodies, not URLs.
+  document.querySelectorAll('form[action="/sponsors/new"],form[action$="/sell"]').forEach(function (form) {
+    var company = form.querySelector('[name=company]');
+    if (!company) return;
+    var feedback = document.createElement('p'); feedback.className = 'hint';
+    feedback.setAttribute('aria-live', 'polite'); feedback.setAttribute('data-duplicate-feedback', '');
+    company.closest('.field').after(feedback);
+    var timer, sequence = 0;
+    function check() {
+      var current = ++sequence;
+      var values = new URLSearchParams();
+      ['csrf','event_id','company','email','phone'].forEach(function (name) { var el = form.querySelector('[name="' + name + '"]'); if (el) values.set(name, el.value); });
+      if (company.disabled || company.value.trim().length < 2) { feedback.replaceChildren(); return; }
+      fetch('/sponsors/check', { method: 'POST', body: values, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(function (r) { if (!r.ok) throw new Error('Check unavailable'); return r.json(); })
+        .then(function (data) {
+          if (current !== sequence) return;
+          feedback.replaceChildren();
+          if (data.match) {
+            feedback.append(document.createTextNode(data.match.owner + ' is already working with ' + data.match.company + '. '));
+            var link = document.createElement('a'); link.href = '/sponsors/' + data.match.id; link.textContent = 'Open existing sponsor'; feedback.append(link);
+          }
+        }).catch(function () { /* Server-side duplicate checks still protect the save. */ });
+    }
+    ['company','email','phone'].forEach(function (name) { var input = form.querySelector('[name="' + name + '"]'); if (input) input.addEventListener('input', function () { sequence++; clearTimeout(timer); timer = setTimeout(check, 350); }); });
+  });
+  document.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { window.print(); }); });
+  var goalForm = document.querySelector('form[action="/team/goals"]');
+  if (goalForm) {
+    var goalKind = goalForm.querySelector('[name=kind]'), goalAmount = goalForm.querySelector('[name=amount]'), goalPreview = goalForm.querySelector('[data-goal-preview]');
+    function updateGoalPreview() {
+      var isMoney = goalKind.value === 'dollars', amount = Number(goalAmount.value);
+      goalAmount.step = isMoney ? '0.01' : '1'; goalAmount.min = isMoney ? '0.01' : '1'; goalAmount.max = isMoney ? '10000000' : '200';
+      goalForm.querySelector('label[for="' + goalAmount.id + '"]').textContent = isMoney ? 'Dollar goal ($)' : 'Number of ' + (goalKind.value === 'platinum' ? 'premium' : 'center-only') + ' tables';
+      var target = isMoney ? Math.round(amount * 100) : amount * Number(goalPreview.dataset[goalKind.value]);
+      goalPreview.textContent = goalAmount.value && goalAmount.validity.valid ? 'Goal: secure ' + new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: target % 100 ? 2 : 0 }).format(target / 100) + ' in sponsorships.' : '';
+    }
+    goalKind.addEventListener('change', updateGoalPreview); goalAmount.addEventListener('input', updateGoalPreview); updateGoalPreview();
+  }
 })();

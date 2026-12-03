@@ -110,6 +110,7 @@ async function buildContext(ctx) {
   ctx.events = await access.events(u);
   const wanted = ctx.cookies.ev;
   ctx.event = ctx.events.find((e) => e.id === wanted) || ctx.events.find((e) => !e.event_date || new Date(e.event_date) >= new Date(Date.now() - 864e5)) || ctx.events[0] || null;
+  if (ctx.event && wanted !== ctx.event.id) ctx.setCookies.push(`ev=${ctx.event.id}; Path=/; Secure; SameSite=Lax; HttpOnly; Max-Age=31536000`);
   const charityId = ctx.event?.charity_id || u.charity_id;
   ctx.charity = charityId ? await db.one('SELECT id,name,slug,mission,brand_color,(logo_data IS NOT NULL) has_logo,is_demo FROM charities WHERE id=$1', [charityId]) : null;
 }
@@ -136,6 +137,7 @@ require('./lib/routes-public')(app);
 require('./lib/routes-welcome')(app);
 require('./lib/routes-main')(app);
 require('./lib/routes-sales')(app);
+require('./lib/routes-team')(app);
 require('./lib/routes-admin')(app);
 
 function match(method, pathname) {
