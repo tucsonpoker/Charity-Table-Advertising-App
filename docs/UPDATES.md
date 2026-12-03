@@ -12,6 +12,14 @@ Template:
 - Not tested: <what was not checked>
 - Next suggested: <one or two items>
 
+### 2026-12-03, America/Phoenix, ChatGPT / Codex, welcome release verified live
+- In plain words: The manager/salesperson welcome and practice experiences are now merged and running on the live site.
+- Release (Measured): implementation `32078df63b64e1c15a7f8c0d72df103c8b93122d`, PR #4 merged as `10a26d85604dd74f063f028842baadb159df7b01`. Remote merged tree `2a82d72c43c0fa08a6c5acd1ca1e42ab7caf71cb` exactly matches the tested local tree.
+- Railway (Measured): production service deployment `c5372fa4-a91b-4526-9999-44d3d521f1fe` reached terminal SUCCESS at 2026-12-03 13:54 America/Phoenix. Live `/health` returned 200 `ok`; `/login` returned 200; `/practice` correctly required sign-in; live `/app.js` exactly matched tested bytes (SHA-256 `b7add7e9295c431e911dd63a95d33b6116f91bdcf6dc472a3190549cb79b3ff6`). This follow-up changes only this log; any resulting documentation-only deployment carries identical application code.
+- Tests (Measured): 164/164 browser checks and 9/9 unit checks, syntax and whitespace checks passed. The final 44-check welcome suite was repeated after the final guard/validation changes. Narrow-screen center pricing/review screenshots inspected.
+- Limits: authenticated flows were exercised against the real app on a disposable local PostgreSQL database, not signed into production. No real charity records, credentials or Railway variables manually changed. RailQL/log inspection is unavailable for this account; runtime logs are not claimed as inspected. Physical phones, Safari, heavy load and real novice timing remain unverified.
+- Next suggested: owner signs in, opens Try the welcome experience, and tries both roles on their phone. The implementation entry below describes behavior and remaining limits.
+
 ### 2026-12-03, America/Phoenix, ChatGPT / Codex, guided welcome and isolated practice
 - In plain words: Newly invited managers set up an event one question at a time, salespeople get a short introduction, and the owner can try both experiences with separate practice records.
 - Changed: new `lib/routes-welcome.js`; `server.js`, `lib/db.js`, `lib/routes-public.js`, `lib/routes-main.js`, `lib/routes-admin.js`, `lib/ui.js`, `public/app.js`; new `test/e2e-welcome.js`, extended unit checks, test instructions and AGENTS documentation. No runtime dependency changes.
