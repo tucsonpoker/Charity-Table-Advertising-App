@@ -54,10 +54,12 @@ function readMultipart(req, maxBytes = 15 * 1024 * 1024) {
 // ---------- responses ----------
 function send(ctx, status, html, extra = {}) {
   if (ctx.res.headersSent) return;
+  if (ctx.practice) ctx.setCookies = ctx.setCookies.map(c => c.replace(/^ev=/, 'practice_ev='));
   ctx.res.writeHead(status, { ...baseHeaders, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP, ...extra, ...(ctx.setCookies.length ? { 'Set-Cookie': ctx.setCookies } : {}) });
   ctx.res.end(html);
 }
 function redirect(ctx, to, flash) {
+  if (ctx.practice) ctx.setCookies = ctx.setCookies.map(c => c.replace(/^ev=/, 'practice_ev='));
   if (flash) ctx.setCookies.push('fl=' + encodeURIComponent(JSON.stringify(typeof flash === 'string' ? { text: flash } : flash)) + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=30');
   if (ctx.req.headers.accept === 'application/json') return send(ctx, 200, JSON.stringify({ redirect: to }), { 'Content-Type': 'application/json; charset=utf-8' });
   ctx.res.writeHead(303, { ...baseHeaders, Location: to, 'Cache-Control': 'no-store', ...(ctx.setCookies.length ? { 'Set-Cookie': ctx.setCookies } : {}) });
@@ -73,7 +75,7 @@ const render = (ctx, opts) => send(ctx, opts.status || 200, ui.shell(ctx, opts))
 // ---------- access control (server-side, every request) ----------
 const access = {
   async events(u) {
-    if (u.role === 'cactus') return db.all(`SELECT e.*,c.name charity_name FROM events e JOIN charities c ON c.id=e.charity_id ORDER BY c.is_demo,e.event_date NULLS LAST,e.created_at DESC`);
+    if (u.role === 'cactus') return db.all(`SELECT e.*,c.name charity_name FROM events e JOIN charities c ON c.id=e.charity_id WHERE NOT c.is_practice ORDER BY c.is_demo,e.event_date NULLS LAST,e.created_at DESC`);
     if (u.role === 'manager') return db.all(`SELECT e.*,c.name charity_name FROM events e JOIN charities c ON c.id=e.charity_id WHERE e.charity_id=$1 ORDER BY e.event_date NULLS LAST,e.created_at DESC`, [u.charity_id]);
     return db.all(`SELECT e.*,c.name charity_name FROM events e JOIN charities c ON c.id=e.charity_id JOIN event_members m ON m.event_id=e.id AND m.user_id=$1 WHERE e.charity_id=$2 ORDER BY e.event_date NULLS LAST,e.created_at DESC`, [u.id, u.charity_id]);
   },
@@ -94,7 +96,7 @@ const access = {
 
 async function loadUser(sid) {
   if (!sid || !/^[a-f0-9]{64}$/.test(sid)) return {};
-  const row = await db.one(`SELECT u.id,u.email,u.name,u.role,u.charity_id,(u.photo_data IS NOT NULL) has_photo,s.view_as FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.expires_at>now() AND u.active=true`, [sid]);
+  const row = await db.one(`SELECT u.id,u.email,u.name,u.role,u.charity_id,(u.photo_data IS NOT NULL) has_photo,s.view_as,coalesce(c.is_practice,false) is_practice,c.practice_owner_id FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN charities c ON c.id=u.charity_id WHERE s.id=$1 AND s.expires_at>now() AND u.active=true`, [sid]);
   if (!row) return {};
   if (row.view_as && row.role === 'cactus') {
     const t = await db.one(`SELECT id,email,name,role,charity_id,(photo_data IS NOT NULL) has_photo FROM users WHERE id=$1`, [row.view_as]);
@@ -131,6 +133,7 @@ const app = {
   db, sec, ui, access, fail, HttpError, send, redirect, render, binary, readForm, readMultipart, buildContext, loadUser, useEvent,
 };
 require('./lib/routes-public')(app);
+require('./lib/routes-welcome')(app);
 require('./lib/routes-main')(app);
 require('./lib/routes-sales')(app);
 require('./lib/routes-admin')(app);
@@ -166,7 +169,15 @@ async function handle(req, res) {
     ctx.flash = (() => { try { return ctx.cookies.fl ? JSON.parse(ctx.cookies.fl) : null; } catch { return null; } })();
     if (ctx.flash) ctx.setCookies.push('fl=; Path=/; Max-Age=0; Secure; SameSite=Lax');
     ctx.sid = ctx.cookies.sid;
-    Object.assign(ctx, await loadUser(ctx.sid));
+    // A practice login never replaces the owner's real login or selected event.
+    if (ctx.cookies.practice_sid) {
+      const practice = await loadUser(ctx.cookies.practice_sid);
+      if (practice.user?.is_practice) {
+        Object.assign(ctx, practice); ctx.sid = ctx.cookies.practice_sid; ctx.practice = true;
+        ctx.cookies.ev = ctx.cookies.practice_ev;
+      }
+    }
+    if (!ctx.practice) Object.assign(ctx, await loadUser(ctx.sid));
     ctx.csrf = sec.csrfFor(ctx.sid);
     const method = req.method === 'HEAD' ? 'GET' : req.method;
     const found = match(method, url.pathname);
