@@ -12,6 +12,13 @@ Template:
 - Not tested: <what was not checked>
 - Next suggested: <one or two items>
 
+### 2026-12-03, America/Phoenix, ChatGPT / Codex, team release verified live
+- In plain words: The agreed team goals, recognition, sponsor tools, payment records and reports are running on the live app and ready for a human practice test.
+- Release (Measured): PR #5, implementation `cf46e5a071cc14fded330c61f2dd4455ee6a90f4`, merged as `923067c5e1dcf582a04c204b0a2e9f036dc33a04`. Merged source tree `2bbdf92c17c4a7606357f5def2be8b0e093cff67` exactly matches the tested local tree. Railway production deployment `1e5e2262-243b-4fc4-8b62-651ce1a5db90` reached terminal SUCCESS on 2026-12-03 at 14:59 America/Phoenix.
+- Live checks (Measured): `/health` returned 200 `ok`; deployed JavaScript and CSS matched the tested bytes (SHA-256 JS `ac20b3970177798db57705fbc8d8ffdbb549f890e28605c8fd637de9732a6c1a`, CSS `20ffe88363c8b1759fe23782be3ab63816066e5ad3810b00821462c30b3e6e01`). Manager goal page correctly required sign-in. Authenticated business workflows were verified locally, not signed into production. Runtime logs were not inspected; RailQL was previously unavailable for this account.
+- Validation (Measured): 249 browser checks and 13 unit checks passed, including final 83 team and 46 welcome checks after the last changes; syntax/whitespace passed. Phone-size screenshots reviewed. Physical phones, Safari, heavy load and first-time-human timings remain unverified. No production business records, credentials or variables manually changed.
+- This follow-up changes only the release log; any documentation-only redeploy carries identical tested application code. The implementation entry below records features and limits. Next: owner creates a fresh practice invitation for the tester, without sharing the owner login.
+
 ### 2026-12-03, America/Phoenix, ChatGPT / Codex, team fundraising and simple coordination
 - In plain words: Managers can set private sales goals and track receipts; the team can see shared progress, optional Top 3 recognition, their next action and ready-to-share sponsor information.
 - Changed: new `lib/routes-team.js`, `lib/fundraising.js`, `test/e2e-team.js`; additive schema in `lib/db.js`; integration in main/admin/sales/public/welcome routes, server, UI forms, app.js and print-only CSS; extended tests and handoff docs. No new runtime dependencies.
