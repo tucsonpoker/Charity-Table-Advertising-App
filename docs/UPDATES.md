@@ -12,6 +12,12 @@ Template:
 - Not tested: <what was not checked>
 - Next suggested: <one or two items>
 
+### 2026-12-03, America/Phoenix, ChatGPT / Codex, manager shortcut verified live
+- In plain words: Invite charity manager is deployed on each owner charity card, the Admin list and the charity edit page.
+- Release (Measured): PR #6 merged as `d4beef957db893cfc5b89730649fec53b792a788`; implementation `eb65403886799c11e77ae0f56e7b332170326d7e`; source tree `3fb96adfed626ce3742db4488585b59cc7bc21c7` matches tested local files. Railway deployment `43eb5453-ba84-49a8-8ba6-6b2eef79a633` reached terminal SUCCESS at 2026-12-03 15:22 America/Phoenix.
+- Live checks: `/health` returned 200 `ok`, sign-in returned 200, new invitation route correctly required sign-in. Local verification: 29 invitation checks, 46 welcome checks, 13 unit checks, syntax and whitespace passed. Authenticated workflows were tested locally, not with production accounts; no real invitations sent. Physical phones/Safari and runtime logs were not inspected.
+- This is a release-log-only follow-up with identical application code. Next: refresh the owner dashboard and use Invite charity manager on the intended charity card.
+
 ### 2026-12-03, America/Phoenix, ChatGPT / Codex, clear manager invitation shortcut
 - In plain words: Every charity card now has an Invite charity manager button that opens an email-only form for that charity.
 - Changed: `lib/routes-main.js`, `lib/routes-admin.js`, new `test/e2e-manager-invite.js`, and these running notes. The owner Admin list and charity edit page also show the shortcut. Creating a charity now leads straight to this manager invitation form. The existing Team role choice is labeled Charity manager for clarity.
