@@ -65,3 +65,23 @@ test('welcome rejects impossible counts and malformed dates/prices', () => {
   assert.equal(welcome.validate({ participants: '' }, 2), '');
   assert.equal(welcome.validate({ helpers: '0' }, 8), '');
 });
+
+const fund = require('../lib/fundraising');
+test('service charges stay separate from gross and respect the confirmed table types', () => {
+  assert.equal(fund.serviceCharge([{kind:'standard'},{kind:'center'},{kind:'platinum'}]),130000);
+  assert.equal(fund.setupCharge({total:4,sponsored:3,premium:2}),190000);
+});
+test('payment and goal amount parser rejects blank, fractions of cents and negatives', () => {
+  assert.equal(fund.dollars(''),null);assert.equal(fund.dollars('-1'),null);
+  assert.equal(fund.dollars('1.001'),null);assert.equal(fund.dollars('100.50'),10050);
+});
+test('CSV quotes contacts and neutralizes spreadsheet formulas', () => {
+  assert.ok(fund.csv([['=HYPERLINK("x")','Normal, name','+15555555555']]).includes("'=HYPERLINK"));
+  assert.ok(fund.csv([['Normal, name']]).includes('"Normal, name"'));
+});
+
+test('calendar dates remain dates regardless of the server timezone', () => {
+  assert.equal(require('pg').types.getTypeParser(1082)('2027-04-15'),'2027-04-15');
+  assert.equal(ui.dateOnly('2027-04-15'),'2027-04-15');
+  assert.ok(ui.fmtDate('2027-04-15').includes('15'));
+});
