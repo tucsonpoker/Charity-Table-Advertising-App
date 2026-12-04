@@ -68,3 +68,8 @@ Push to `main` triggers Railway deploy. Check logs for "Cactus Charity Tables v3
 - New event-wide POST routes use hidden event IDs and scoped access, not just the event cookie. Default event selection is pinned, and SQL DATE values stay strings independent of host timezone.
 - `sales_goals` records a fixed target snapshot. Repricing does not silently change existing goals. Rankings include confirmed commitments only, exclude pending approvals and cancellations, and respect `show_top_sellers`.
 - `test/e2e-team.js` is local-only. Keep the original browser suites plus welcome/team tests passing. No runtime testing dependencies should be committed. Service-rate changes require the owner’s instruction.
+
+## Text-first invitations (2026-12-03)
+- Invitation email may be empty until the link is claimed; signup then requires the recipient’s own validated, unique email. Never insert an empty email into users. Addressed invitations and resets keep their fixed email.
+- Unaddressed pending salesperson links reserve one of the 12 spots. Replacing one link must invalidate only that ID atomically and never invalidate all other empty-email invitations. Practice claims must continue using isolated aliases.
+- `test/e2e-text-invite.js` covers this flow against a disposable local database. Do not create real invitations or accounts for tests.
