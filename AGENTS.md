@@ -73,3 +73,10 @@ Push to `main` triggers Railway deploy. Check logs for "Cactus Charity Tables v3
 - Invitation email may be empty until the link is claimed; signup then requires the recipient’s own validated, unique email. Never insert an empty email into users. Addressed invitations and resets keep their fixed email.
 - Unaddressed pending salesperson links reserve one of the 12 spots. Replacing one link must invalidate only that ID atomically and never invalidate all other empty-email invitations. Practice claims must continue using isolated aliases.
 - `test/e2e-text-invite.js` covers this flow against a disposable local database. Do not create real invitations or accounts for tests.
+
+## Owner activity and safer updates (2026-12-03)
+- `lib/routes-activity.js` adds owner-only Team activity and timestamp heartbeats. Real charity manager/sales accounts and unexpired pending invitations are shown separately. Demo/practice records and disabled accounts are excluded. Never report View as activity as the target user. No form contents, browsing history, IP addresses or passwords are collected.
+- Presence is approximate: visible pages with interaction in the last 5 minutes ping every 30 seconds; busy save/upload signals expire after 90 seconds. Do not claim that zero recent activity guarantees safe deployment.
+- Browser guards keep unfinished work in page memory, warn before leaving and offer manual update refresh. Never persist contacts, notes, passwords or files into local/session storage. Artwork retries with identical active bytes are deduplicated inside the existing table/position lock.
+- Railway healthcheck and a 30-second drain window support a 25-second SIGTERM shutdown grace period. This reduces interruption risk, not a guarantee for long uploads or network failures.
+- `test/e2e-activity.js` and `test/e2e-drain.js` are local-only. Release fingerprint includes backend source, while ASSET_V remains the CSS/JS cache fingerprint.

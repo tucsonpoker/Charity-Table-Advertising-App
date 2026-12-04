@@ -136,6 +136,7 @@ const app = {
 require('./lib/routes-public')(app);
 require('./lib/routes-welcome')(app);
 require('./lib/routes-main')(app);
+require('./lib/routes-activity')(app);
 require('./lib/routes-sales')(app);
 require('./lib/routes-team')(app);
 require('./lib/routes-admin')(app);
@@ -199,6 +200,7 @@ async function handle(req, res) {
       }
       await buildContext(ctx);
     }
+    if (ctx.user && !ctx.realUser && url.pathname !== '/activity/ping' && url.pathname !== '/admin/team-activity/data' && req.method !== 'HEAD') await app.touchActivity(ctx, false, false);
     await r.h(ctx);
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
@@ -225,6 +227,13 @@ if (require.main === module) {
       handle(req, res).catch((e) => { console.error('Unhandled request error:', e && e.message); try { if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' }); res.end('Something went wrong. Please try again.'); } catch { /* socket gone */ } });
     });
     server.on('clientError', (err, socket) => { try { socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'); } catch { /* ignore */ } });
+    // Let in-flight saves/uploads finish before a deployment stops this instance.
+    let draining = false;
+    process.on('SIGTERM', () => {
+      if (draining) return; draining = true;
+      server.close(() => db.pool.end().then(() => process.exit(0)));
+      setTimeout(() => process.exit(0), 25000).unref();
+    });
     server.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('Cactus Charity Tables v3 listening'));
   }).catch((e) => { console.error('Database setup failed:', e.message); process.exit(1); });
 }

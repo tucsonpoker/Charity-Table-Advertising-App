@@ -64,7 +64,7 @@ const shot = async (p, n, full = true) => { await p.waitForTimeout(1200); return
   // ---- Sponsor upload via link (no account), big image
   const c3 = await ctxFor(browser); const p3 = await c3.newPage();
   const big = '/tmp/big.png'; execSync(`convert -size 2400x1200 gradient:'#123'-'#9cf' ${big}`);
-  await p3.goto(artLink.replace(/^https:\/\/[^/]+/, B)); await shot(p3, '12-sponsor-upload', false); await p3.setInputFiles('input[name=art]', big); await Promise.all([p3.waitForNavigation(), p3.click('button[type=submit]')]);
+  await p3.goto(artLink.replace(/^https:\/\/[^/]+/, B)); await shot(p3, '12-sponsor-upload', false); await p3.setInputFiles('input[name=art]', big); await p3.click('button[type=submit]'); await p3.getByRole('heading', {name:'Logo received',exact:true}).waitFor();
   ok((await p3.content()).includes('Initial quality check passed'), 'sponsor big upload passes check');
   // ---- Lead (desktop)
   const c4 = await ctxFor(browser, false); const p4 = await c4.newPage(); p4.on('pageerror', e => errors.push(e.message));
