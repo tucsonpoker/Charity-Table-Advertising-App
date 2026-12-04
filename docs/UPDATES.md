@@ -12,6 +12,14 @@ Template:
 - Not tested: <what was not checked>
 - Next suggested: <one or two items>
 
+### 2026-12-03, America/Phoenix, ChatGPT / Codex, text-first invitations without knowing email
+- In plain words: The owner can now create and text a manager invitation without knowing the recipient’s email; the recipient supplies their own email during signup.
+- Changed: `lib/routes-admin.js`, `lib/routes-public.js`, `lib/db.js`, new `test/e2e-text-invite.js`, handoff/test notes. Both Team invitations and the dedicated manager shortcut accept an optional email. Existing email-addressed links remain tied to that address. New unnamed links store an empty invitation email until claimed; users still require a validated, unique email to sign in. No fake real-account email is created and no schema migration is needed.
+- Safety (Code, Measured): links stay single-use and expire after 14 days; creating one unnamed link does not invalidate another. Signup preserves entered email after errors, refuses invalid/duplicate email and does not consume the link on failure. Practice signup namespaces self-entered emails so real addresses remain available. Unnamed pending salesperson invitations count toward the 12-person limit; replacing one link invalidates exactly that link inside the charity lock without consuming a second spot. Existing roles, charity/event scope, CSRF and manager-only invitation permissions remain.
+- Checked how (Measured): 24 focused text-invitation checks, 29 manager-shortcut checks, 46 welcome checks and 8 volunteer-limit checks passed (107 browser checks), plus 13 unit checks, syntax and whitespace on isolated local PostgreSQL/Chromium. Includes actual manager self-signup from both invitation entry points, independent links, single-use, validation recovery, duplicate rejection, pending capacity/replacement and practice email isolation. No real production invitation or account was created by testing.
+- Preserved: app appearance and existing sign-in/password reset behavior. No runtime dependencies, schema, environment variables or manual production data changes. Physical phones/Safari remain unverified. Deployment and live health are verified before delivery.
+- Next: refresh the invitation page, leave email blank, create the link and text it to the intended person; they enter their own email, name and password.
+
 ### 2026-12-03, America/Phoenix, ChatGPT / Codex, manager shortcut verified live
 - In plain words: Invite charity manager is deployed on each owner charity card, the Admin list and the charity edit page.
 - Release (Measured): PR #6 merged as `d4beef957db893cfc5b89730649fec53b792a788`; implementation `eb65403886799c11e77ae0f56e7b332170326d7e`; source tree `3fb96adfed626ce3742db4488585b59cc7bc21c7` matches tested local files. Railway deployment `43eb5453-ba84-49a8-8ba6-6b2eef79a633` reached terminal SUCCESS at 2026-12-03 15:22 America/Phoenix.
