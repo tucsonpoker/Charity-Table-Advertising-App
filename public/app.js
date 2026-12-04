@@ -7,6 +7,54 @@
 
   if (location.hash === '#add-charity') { var addCharity = $('#add-charity'); if (addCharity) addCharity.open = true; }
 
+  // Guard unfinished work without storing passwords, contacts or notes in browser storage.
+  var dirtyForms = new Set(), pendingSaves = 0, leavingAfterSave = false;
+  var lastInteraction = Date.now(), pinging = false;
+  function rememberEdit(e) {
+    lastInteraction = Date.now();
+    var f = e.target.closest && e.target.closest('form');
+    if (f && !f.matches('.switch')) dirtyForms.add(f);
+  }
+  document.addEventListener('input', rememberEdit);
+  document.addEventListener('change', rememberEdit);
+  ['pointerdown','keydown'].forEach(function (name) { document.addEventListener(name, function () { lastInteraction = Date.now(); }, {passive:true}); });
+  window.addEventListener('beforeunload', function (e) {
+    if (!leavingAfterSave && (dirtyForms.size || pendingSaves)) { e.preventDefault(); e.returnValue = ''; }
+  });
+  function updateNotice() {
+    if ($('[data-update-notice]')) return;
+    var box = document.createElement('section'); box.className = 'card'; box.dataset.updateNotice = '1'; box.setAttribute('role','status');
+    var text = document.createElement('p'); text.textContent = 'An update is available. Finish and save your work, then refresh when you’re ready.';
+    var refresh = document.createElement('button'); refresh.className = 'btn btn-soft'; refresh.type = 'button'; refresh.textContent = 'Refresh when ready';
+    refresh.addEventListener('click', function () {
+      if (pendingSaves) { text.textContent = 'A save or upload is still in progress. Please wait for it to finish.'; return; }
+      if (dirtyForms.size) { text.textContent = 'You have unfinished work. Save it first, then refresh.'; return; }
+      location.reload();
+    });
+    box.append(text,refresh); ($('#main') || document.body).prepend(box);
+  }
+  var activityToken = $('meta[name="activity-token"]'), version = $('meta[name="app-version"]');
+  function ping() {
+    if (!activityToken || pinging || document.hidden || (Date.now()-lastInteraction>300000 && !pendingSaves)) return;
+    pinging = true;
+    fetch('/activity/ping', {method:'POST',credentials:'same-origin',body:new URLSearchParams({csrf:activityToken.content,busy:pendingSaves?'1':'0'}),headers:{Accept:'application/json'},signal:window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined})
+      .then(function(r){if (!r.ok) throw Error('Unavailable');return r.json();})
+      .then(function(data){if(version && data.version && data.version!==version.content)updateNotice();})
+      .catch(function(){/* Presence is approximate; a failed heartbeat never interrupts work. */}).finally(function(){pinging=false;});
+  }
+  if (activityToken) { ping(); setInterval(ping,30000); document.addEventListener('visibilitychange', function(){if(!document.hidden)ping();}); }
+  var activityBox = $('[data-owner-activity]');
+  if (activityBox) {
+    var loadingActivity = false;
+    setInterval(function(){
+      if(document.hidden || loadingActivity)return; loadingActivity=true;
+      fetch('/admin/team-activity/data'+(activityBox.dataset.ownerActivity==='details'?'?detail=1':''),{credentials:'same-origin',signal:window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined})
+        .then(function(r){if(!r.ok)throw Error('Unavailable');return r.json();})
+        .then(function(d){activityBox.innerHTML=d.html;var status=$('[data-activity-status]');if(status)status.textContent='Updated just now. Activity is approximate; demo and practice accounts are excluded.';})
+        .catch(function(){var status=$('[data-activity-status]');if(status)status.textContent='Activity could not refresh. These figures may be out of date.';}).finally(function(){loadingActivity=false;});
+    },30000);
+  }
+
   // Recoverable forms keep entries only in this page's memory, never in browser storage.
   function unlock(f) {
     delete f.dataset.sent;
@@ -27,28 +75,35 @@
         e.preventDefault(); formError(f, 'Add a phone number or email so your team can reach the sponsor.'); phone.focus(); return;
       }
     }
-    var data = new URLSearchParams(new FormData(f));
+    var multipart = f.enctype === 'multipart/form-data';
+    var data = multipart ? new FormData(f) : new URLSearchParams(new FormData(f));
     f.dataset.sent = '1';
     $$('button[type=submit],button:not([type])', f).forEach(function (b) { b.disabled = true; b.setAttribute('aria-busy', 'true'); });
-    if (!f.hasAttribute('data-recover') || !window.fetch) { setTimeout(function () { unlock(f); }, 15000); return; }
+    if ((!f.hasAttribute('data-recover') && (!multipart || /^\/(join|reset)(\?|$)/.test(new URL(f.action).pathname))) || !window.fetch) { dirtyForms.delete(f); leavingAfterSave = true; setTimeout(function () { leavingAfterSave = false; unlock(f); }, 15000); return; }
     e.preventDefault();
+    pendingSaves++; ping();
     var controller = window.AbortController ? new AbortController() : null;
-    var timeout = controller ? setTimeout(function () { controller.abort(); }, 20000) : null;
+    var timeout = controller ? setTimeout(function () { controller.abort(); }, multipart ? 120000 : 20000) : null;
     fetch(f.action, { signal: controller ? controller.signal : undefined, method: 'POST', body: data, credentials: 'same-origin', headers: { Accept: 'application/json' } })
-      .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
+      .then(function (r) { if (multipart && !(r.headers.get('content-type') || '').includes('application/json')) return r.text().then(function(html){return {ok:r.ok,html:html};}); return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
       .then(function (r) {
         clearTimeout(timeout);
+        if (r.html !== undefined) {
+          if (!r.ok) { formError(f, 'Upload not confirmed. Your file selection is still here. Check whether it arrived before retrying.'); unlock(f); return; }
+          dirtyForms.delete(f); leavingAfterSave = true;
+          document.open(); document.write(r.html); document.close(); return;
+        }
         if (r.ok && r.body.redirect) {
           var to = new URL(r.body.redirect, location.origin);
-          if (to.origin === location.origin) { location.assign(to.href); return; }
+          if (to.origin === location.origin) { dirtyForms.delete(f); leavingAfterSave = true; location.assign(to.href); return; }
         }
         formError(f, r.body.error || 'We could not confirm the save. Check your list before trying again. Your entries are still here.'); unlock(f);
       }).catch(function () {
         clearTimeout(timeout);
-        formError(f, 'Connection interrupted. Your entries are still here while this page stays open. Reconnect and try again. For a sponsorship, retrying this save safely checks whether it already completed. For notes or leads, check your list first.'); unlock(f);
-      });
+        formError(f, multipart ? 'Upload interrupted. Your selected file is still here while this page stays open. Check whether it arrived before trying again.' : 'Connection interrupted. Your entries are still here while this page stays open. Reconnect and try again. For a sponsorship, retrying this save safely checks whether it already completed. For notes or leads, check your list first.'); unlock(f);
+      }).finally(function () { pendingSaves = Math.max(0, pendingSaves-1); ping(); });
   });
-  window.addEventListener('pageshow', function () { $$('form[data-sent]').forEach(function (f) { delete f.dataset.sent; }); $$('[aria-busy]').forEach(function (b) { b.disabled = false; b.removeAttribute('aria-busy'); }); });
+  window.addEventListener('pageshow', function () { leavingAfterSave = false; $$('form[data-sent]').forEach(function (f) { delete f.dataset.sent; }); $$('[aria-busy]').forEach(function (b) { b.disabled = false; b.removeAttribute('aria-busy'); }); });
 
   // Show a block only when another field has one of the listed values, e.g. data-show-when="kind=platinum".
   var showBoxes = $$('[data-show-when]');
@@ -177,6 +232,7 @@
           if (!response.ok || !Number.isInteger(result.revision)) throw new Error(result.error || 'Please sign in again to save your progress.');
           welcome.elements.revision.value = result.revision;
           savedChoices = choices;
+          if (welcomeChoices() === choices) dirtyForms.delete(welcome);
           saveStatus.textContent = 'Progress saved. You can finish later.';
         } catch (error) {
           saveStatus.textContent = error.name === 'AbortError' || error instanceof TypeError ? 'Progress not confirmed. Keep this page open and reconnect, then try Continue. If it still fails, refresh to load your last saved answers.' : error.message;
@@ -206,12 +262,12 @@
       event.preventDefault(); event.stopPropagation(); clearTimeout(saveTimer);
       var submitButton = welcome.querySelector('button[type=submit],button:not([type])');
       if (submitButton) submitButton.disabled = true;
-      saveWelcome().then(function () { HTMLFormElement.prototype.submit.call(welcome); }).catch(function () { if (submitButton) submitButton.disabled = false; });
+      saveWelcome().then(function () { dirtyForms.delete(welcome); leavingAfterSave = true; HTMLFormElement.prototype.submit.call(welcome); }).catch(function () { if (submitButton) submitButton.disabled = false; });
     }, true);
     var back = welcome.querySelector('[data-welcome-back]');
     if (back) back.addEventListener('click', function (event) {
       event.preventDefault(); clearTimeout(saveTimer);
-      saveWelcome().then(function () { location.assign(back.href); }).catch(function () {});
+      saveWelcome().then(function () { dirtyForms.delete(welcome); leavingAfterSave = true; location.assign(back.href); }).catch(function () {});
     });
   }
   // Early duplicate-outreach warning. Contacts travel in protected POST bodies, not URLs.

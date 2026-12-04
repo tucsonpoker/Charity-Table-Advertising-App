@@ -44,7 +44,7 @@ async function login(p, email, pw) { await p.goto(B + '/login'); await p.fill('i
   await p.goto(B + '/position/' + (sold || pid));
   const fake = '/tmp/fake.png'; require('fs').writeFileSync(fake, 'this is just text');
   const up = await p.$('input[type=file][name=art]');
-  if (up) { await up.setInputFiles(fake); await Promise.all([p.waitForNavigation(), p.click('form[action$="/artwork"] button')]); ok((await p.content()).includes('doesn’t look like a real image'), 'renamed text file refused'); }
+  if (up) { await up.setInputFiles(fake); await p.click('form[action$="/artwork"] button'); await p.locator('[data-form-error]').waitFor(); ok((await p.content()).includes('doesn’t look like a real image'), 'renamed text file refused'); }
   else ok(false, 'artwork upload form found');
   // lockout: wrong password from another device does not lock the real owner
   const c2 = await b.newContext(); const q = await c2.newPage();

@@ -1,0 +1,14 @@
+'use strict';
+// A deliberately slow upload must finish when SIGTERM arrives mid-request.
+const {spawn}=require('node:child_process'),http=require('node:http'),assert=require('node:assert/strict'),{Pool}=require('pg'),sec=require('../lib/security');
+const D=process.env.TEST_DATABASE_URL;if(!D||!['localhost','127.0.0.1'].includes(new URL(D).hostname))throw Error('Local database required');
+const db=new Pool({connectionString:D});let child;
+(async()=>{
+const q=async(s,p=[])=>(await db.query(s,p)).rows,cid=require('crypto').randomUUID(),eid=require('crypto').randomUUID(),tid=require('crypto').randomUUID(),pid=require('crypto').randomUUID(),sp=require('crypto').randomUUID(),token=sec.token();
+await q("INSERT INTO charities(id,name,slug) VALUES($1,'Drain Test',$2)",[cid,'drain-'+cid]);await q("INSERT INTO events(id,charity_id,name) VALUES($1,$2,'Drain Event')",[eid,cid]);await q("INSERT INTO tables(id,event_id,label,kind) VALUES($1,$2,'Drain Table','center')",[tid,eid]);await q("INSERT INTO sponsors(id,charity_id,company) VALUES($1,$2,'Drain Sponsor')",[sp,cid]);await q("INSERT INTO positions(id,table_id,code,status,sponsor_id) VALUES($1,$2,'CENTER','sold',$3)",[pid,tid,sp]);await q("INSERT INTO artwork_links(token_hash,position_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[sec.digest(token),pid]);
+child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'4001'},stdio:['ignore','ignore','pipe']});
+for(let i=0;i<100;i++){try{if((await fetch('http://127.0.0.1:4001/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
+let exited=false;const exit=new Promise(resolve=>child.once('exit',code=>{exited=true;resolve(code);}));
+const response=await new Promise((resolve,reject)=>{const req=http.request({hostname:'127.0.0.1',port:4001,path:'/art/'+token,method:'POST',headers:{'Content-Type':'multipart/form-data; boundary=drainBoundary'}},res=>{let body='';res.on('data',b=>body+=b);res.on('end',()=>resolve({status:res.statusCode,body}));});req.on('error',reject);req.write('--drainBoundary\r\nContent-Disposition: form-data; name="art"; filename="drain.svg"\r\nContent-Type: image/svg+xml\r\n\r\n<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000">');setTimeout(()=>{child.kill('SIGTERM');setTimeout(()=>req.end('<rect width="2000" height="2000" fill="green"/></svg>\r\n--drainBoundary--\r\n'),400);},300);});
+assert.equal(response.status,200);assert.ok(response.body.includes('Logo received'));assert.equal((await q('SELECT count(*)::int n FROM artwork_files WHERE position_id=$1',[pid]))[0].n,1);assert.equal(await Promise.race([exit,new Promise((_,no)=>setTimeout(()=>no(Error('Server did not drain')),7000))]),0);console.log('GRACEFUL SHUTDOWN PASSED: slow upload completed and persisted after SIGTERM; server exited cleanly');await db.end();
+})().catch(async e=>{console.error(e);if(child)child.kill('SIGKILL');await db.end();process.exit(1);});

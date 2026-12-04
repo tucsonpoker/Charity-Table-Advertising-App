@@ -1,0 +1,45 @@
+'use strict';
+// Local disposable database only. Account telemetry contains timestamps, no form values.
+const {Pool}=require('pg'),{chromium}=require('playwright'),{randomUUID:uid}=require('crypto'),assert=require('assert/strict'),sec=require('../lib/security');
+const B=process.env.BASE,D=process.env.TEST_DATABASE_URL;
+if(!D||!B||![D,B].every(x=>['localhost','127.0.0.1'].includes(new URL(x).hostname)))throw Error('Local app/database required');
+const db=new Pool({connectionString:D});const q=async(s,p=[])=>(await db.query(s,p)).rows;
+let browser,n=0;const ok=(v,m)=>{assert.ok(v,m);n++;console.log('pass:',m);};
+(async()=>{
+const cid=uid(),eid=uid(),manager=uid(),sales=uid(),inactive=uid(),pcid=uid(),pid=uid(),table=uid(),position=uid(),sponsor=uid(),token=sec.token();
+await q("INSERT INTO charities(id,name,slug) VALUES($1,'Activity Charity',$2)",[cid,'activity-'+cid]);
+await q("INSERT INTO events(id,charity_id,name,event_date) VALUES($1,$2,'Activity Event','2027-02-11')",[eid,cid]);
+for(const [id,name,role,active] of [[manager,'Manager <Test>','manager',true],[sales,'Seller Test','sales',true],[inactive,'Inactive Test','sales',false]]) await q('INSERT INTO users(id,email,password_hash,name,role,charity_id,active) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,id+'@test.local',sec.hashPassword('ActivityPass12345'),name,role,cid,active]);
+await q("INSERT INTO event_members(event_id,user_id) VALUES($1,$2)",[eid,sales]);
+await q("INSERT INTO charities(id,name,slug,is_practice,is_demo) VALUES($1,'Hidden Practice',$2,true,true)",[pcid,'activity-practice-'+pcid]);
+await q("INSERT INTO users(id,email,password_hash,name,role,charity_id) VALUES($1,$2,$3,'Hidden Helper','sales',$4)",[pid,pid+'@test.local',sec.hashPassword('ActivityPass12345'),pcid]);
+for(const [role,expires,used] of [['manager','1 day',false],['sales','1 day',false],['sales','-1 day',false],['sales','1 day',true]])await q("INSERT INTO account_links(id,token_hash,kind,email,charity_id,role,expires_at,used_at) VALUES($1,$2,'invite','',$3,$4,now()+$5::interval,CASE WHEN $6 THEN now() ELSE NULL END)",[uid(),sec.digest(sec.token()),cid,role,expires,used]);
+const owner=(await q("SELECT id FROM users WHERE role='cactus' LIMIT 1"))[0].id;
+browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+async function context(id){const c=await browser.newContext({viewport:{width:390,height:844}}),sid=sec.token();await q("INSERT INTO sessions(id,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[sid,id]);await c.addCookies([{name:'sid',value:sid,url:B}]);return {c,sid,p:await c.newPage()};}
+const a=await context(owner),m=await context(manager),s=await context(sales),pr=await context(pid),anon=await browser.newContext();
+await a.p.goto(B+'/');ok(await a.p.getByRole('heading',{name:'Team activity',exact:true}).isVisible(),'owner dashboard displays activity card');
+await m.p.goto(B+'/event');ok(!(await m.p.locator('[data-owner-activity]').count()),'manager has no owner activity card');
+for(const who of [m,s,pr])ok((await who.c.request.get(B+'/admin/team-activity/data')).status()===403,'non-owner cannot read activity endpoint');
+ok((await anon.request.get(B+'/admin/team-activity/data',{maxRedirects:0})).status()===303,'anonymous activity request requires login');
+const csrf=await m.p.locator('[name=csrf]').first().inputValue();
+ok((await m.c.request.post(B+'/activity/ping',{form:{busy:'1'}})).status()===403,'heartbeat requires CSRF');
+const ping=await m.c.request.post(B+'/activity/ping',{form:{csrf,busy:'1'}});ok(ping.ok()&&!!(await ping.json()).version,'heartbeat returns current version');
+let [state]=await q('SELECT last_seen_at FROM users WHERE id=$1',[manager]);ok(!!state.last_seen_at,'activity records manager timestamp');
+await a.p.goto(B+'/admin/team-activity');let card=a.p.locator('[data-charity-id="'+cid+'"]');
+ok((await card.innerText()).includes('1 managers · 1 invited'),'manager counts separate accepted and pending');ok((await card.innerText()).includes('1 of 12 salesperson accounts · 1 invited'),'sales counts exclude inactive, used and expired invitations');ok(!(await a.p.locator('[data-owner-activity]').innerText()).includes('Hidden Practice'),'practice charity excluded');ok((await card.innerText()).includes('Manager <Test>'),'account names escaped safely');ok((await card.innerText()).includes('Uploading or saving'),'busy save appears to owner');
+await m.c.request.post(B+'/activity/ping',{form:{csrf,busy:'0'}});await q("UPDATE sessions SET last_seen_at=now()-interval '6 minutes' WHERE user_id=$1",[manager]);await a.p.reload();card=a.p.locator('[data-charity-id="'+cid+'"]');ok(!(await card.innerText()).includes('Recently active'),'stale sessions age out');ok((await card.innerText()).includes('Last seen'),'last seen remains after inactivity');
+// View as neither exposes owner data nor makes the impersonated user active.
+await q('UPDATE sessions SET view_as=$1 WHERE id=$2',[sales,a.sid]);const old=(await q('SELECT last_seen_at FROM users WHERE id=$1',[sales]))[0].last_seen_at;await a.p.goto(B+'/');ok(!(await a.p.locator('meta[name=activity-token]').count()),'View as does not send heartbeats');ok((await a.c.request.get(B+'/admin/team-activity/data')).status()===403,'View as cannot read owner data');ok(String((await q('SELECT last_seen_at FROM users WHERE id=$1',[sales]))[0].last_seen_at)===String(old),'View as does not change target last seen');await q('UPDATE sessions SET view_as=NULL WHERE id=$1',[a.sid]);
+// Unfinished form warns on navigation, without persisting values.
+await m.p.goto(B+'/event');await m.p.fill('[name=venue]','Unsaved local venue');let warned=false;const handler=async d=>{warned=d.type()==='beforeunload';await d.dismiss();};m.p.on('dialog',handler);await m.p.reload({timeout:2000}).catch(()=>{});m.p.removeListener('dialog',handler);ok(warned,'refresh warns about unfinished form');ok(await m.p.inputValue('[name=venue]')==='Unsaved local venue','cancel refresh keeps entries');
+// New releases offer a manual refresh and refuse it while work is unfinished.
+await m.p.route('**/activity/ping',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({version:'new-test-version'})}));await m.p.clock.install();await m.p.clock.fastForward(31000);await m.p.locator('[data-update-notice]').waitFor();ok(await m.p.inputValue('[name=venue]')==='Unsaved local venue','update notice never forces refresh');await m.p.getByRole('button',{name:'Refresh when ready'}).click();ok((await m.p.locator('[data-update-notice]').innerText()).includes('Save it first'),'update refresh waits for unsaved work');
+await m.p.unroute('**/activity/ping');
+// Public sponsor upload survives connection failure and can complete on retry.
+await q("INSERT INTO tables(id,event_id,label,kind) VALUES($1,$2,'Activity Table','center')",[table,eid]);await q("INSERT INTO sponsors(id,charity_id,company) VALUES($1,$2,'Activity Sponsor')",[sponsor,cid]);await q("INSERT INTO positions(id,table_id,code,status,sponsor_id) VALUES($1,$2,'CENTER','sold',$3)",[position,table,sponsor]);await q("INSERT INTO artwork_links(token_hash,position_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[sec.digest(token),position]);
+const upload=await anon.newPage();await upload.goto(B+'/art/'+token);await upload.locator('[name=art]').setInputFiles({name:'logo.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000"><rect width="2000" height="2000" fill="green"/></svg>')});await upload.route('**/art/'+token, r=>r.request().method()==='POST'?r.abort():r.continue());await upload.getByRole('button',{name:'Upload logo',exact:true}).click();await upload.locator('[data-form-error]').waitFor();ok(await upload.locator('[name=art]').evaluate(el=>el.files.length)===1,'failed upload preserves chosen file');ok(await upload.getByRole('button',{name:'Upload logo',exact:true}).isEnabled(),'failed upload permits retry');await upload.unroute('**/art/'+token);await upload.getByRole('button',{name:'Upload logo',exact:true}).click();await upload.getByRole('heading',{name:'Logo received',exact:true}).waitFor();ok((await q('SELECT count(*)::int n FROM artwork_files WHERE position_id=$1',[position]))[0].n===1,'retried upload completes exactly once');
+await a.p.goto(B+'/admin/team-activity');ok(await a.p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'activity page fits narrow phone screen');
+const duplicate = await anon.request.post(B+'/art/'+token,{multipart:{art:{name:'logo.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000"><rect width="2000" height="2000" fill="green"/></svg>')}}});ok(duplicate.ok() && (await q('SELECT count(*)::int n FROM artwork_files WHERE position_id=$1',[position]))[0].n===1,'same artwork retry does not create duplicate files');
+console.log('ACTIVITY CHECKS PASSED',n);await browser.close();await db.end();
+})().catch(async e=>{console.error(e);if(browser)await browser.close();await db.end();process.exit(1);});
